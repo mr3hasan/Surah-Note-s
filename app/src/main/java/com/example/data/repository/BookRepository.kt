@@ -65,10 +65,12 @@ class BookRepository(
 
     suspend fun getChapter(chapterId: Long): ChapterEntity? = dao.getChapterById(chapterId)
 
-    suspend fun ensureBundledBookLoaded() {
+    suspend fun ensureBundledBookLoaded(
+        onProgress: (ImportProgress) -> Unit = {},
+    ) {
         val sourceKey = "bundled:chapters"
         if (dao.countBundledBook(sourceKey) > 0) return
-        val result = importEngine.loadBundledChaptersIfPresent()
+        val result = importEngine.loadBundledChaptersIfPresent(onProgress = onProgress)
         if (result is ImportResult.Success) {
             saveImportedBook(result, isBundled = true)
         }

@@ -1,0 +1,3 @@
+# Place your PDF chapter files (or a single .zip containing PDFs) in this folder.
+# GitHub Actions will automatically unpack any .zip here before building the APK,
+# and the app will automatically load every PDF in natural order as chapters on first launch.

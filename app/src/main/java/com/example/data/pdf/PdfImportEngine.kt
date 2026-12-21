@@ -229,6 +229,7 @@ class PdfImportEngine(private val context: Context) {
     suspend fun loadBundledChaptersIfPresent(
         assetDir: String = "chapters",
         defaultBookTitle: String = "সংকলিত অধ্যায়সমূহ",
+        onProgress: (ImportProgress) -> Unit = {},
     ): ImportResult? = withContext(Dispatchers.IO) {
         val entries = try {
             context.assets.list(assetDir)?.filter {
@@ -239,10 +240,19 @@ class PdfImportEngine(private val context: Context) {
         }
         if (entries.isEmpty()) return@withContext null
 
+        val resolvedBookTitle = try {
+            context.assets.open("$assetDir/title.txt").bufferedReader().use { it.readText().trim() }
+                .takeIf { it.isNotEmpty() } ?: defaultBookTitle
+        } catch (_: Exception) {
+            defaultBookTitle
+        }
+
         val bookFolder = File(booksRootDir, "bundled_${assetDir}").apply { mkdirs() }
         val chapters = mutableListOf<ImportedChapterFile>()
         try {
-            entries.forEach { entryName ->
+            entries.forEachIndexed { index, entryName ->
+                val title = cleanChapterTitle(entryName)
+                onProgress(ImportProgress(index + 1, entries.size, title))
                 val dest = File(bookFolder, "ch_${entryName.hashCode().toUInt()}.pdf")
                 if (!dest.exists() || dest.length() == 0L) {
                     context.assets.open("$assetDir/$entryName").use { input ->
@@ -254,7 +264,7 @@ class PdfImportEngine(private val context: Context) {
                     if (pageCount > 0) {
                         chapters.add(
                             ImportedChapterFile(
-                                title = cleanChapterTitle(entryName),
+                                title = title,
                                 originalFileName = entryName,
                                 localFile = dest,
                                 pageCount = pageCount,
@@ -265,7 +275,7 @@ class PdfImportEngine(private val context: Context) {
             }
             if (chapters.isEmpty()) return@withContext null
             ImportResult.Success(
-                bookTitle = defaultBookTitle,
+                bookTitle = resolvedBookTitle,
                 sourceFileName = "bundled:$assetDir",
                 bookDir = bookFolder,
                 chapters = chapters,
@@ -372,8 +382,12 @@ class PdfImportEngine(private val context: Context) {
 
     fun cleanChapterTitle(fileName: String): String {
         val base = fileName.substringAfterLast('/').substringAfterLast('\\')
-        val withoutExt = base.replace(Regex("\\.[pP][dD][fF]$"), "")
-        return withoutExt
+        val withoutExt = base.replace(Regex("\\.[pP][dD][fF]$"), "").trim()
+        val withoutPrefix = withoutExt
+            .replace(Regex("^[0-9০-৯]+\\s*[-_.]\\s*"), "")
+            .trim()
+            .ifEmpty { withoutExt }
+        return withoutPrefix
             .replace('_', ' ')
             .replace('-', ' ')
             .replace(Regex("\\s+"), " ")

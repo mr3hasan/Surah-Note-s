@@ -124,6 +124,36 @@ jobs:
             fi
           fi
 
+      - name: Unpack bundled chapter ZIPs (if present)
+        run: |
+          set -e
+          CHAPTERS_DIR="$GITHUB_WORKSPACE/app/src/main/assets/chapters"
+          if [ -d "$CHAPTERS_DIR" ]; then
+            python3 - "$CHAPTERS_DIR" <<'PYEOF'
+          import os, sys, zipfile
+          chapters_dir = sys.argv[1]
+          zips = [f for f in os.listdir(chapters_dir) if f.lower().endswith(".zip")]
+          for zname in sorted(zips):
+              zpath = os.path.join(chapters_dir, zname)
+              print(f"Unpacking {zname}...")
+              with zipfile.ZipFile(zpath, "r") as zf:
+                  for info in zf.infolist():
+                      if info.is_dir():
+                          continue
+                      norm = info.filename.replace("\\", "/")
+                      if "__MACOSX/" in norm:
+                          continue
+                      base = os.path.basename(norm)
+                      if not base or base.startswith(".") or not base.lower().endswith(".pdf"):
+                          continue
+                      target = os.path.join(chapters_dir, base)
+                      with zf.open(info) as src, open(target, "wb") as dst:
+                          dst.write(src.read())
+                      print(f"  -> Extracted {base}")
+              os.remove(zpath)
+          PYEOF
+          fi
+
       - name: Make gradlew executable
         run: |
           if [ -f "./gradlew" ]; then

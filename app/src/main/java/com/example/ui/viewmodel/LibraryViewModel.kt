@@ -79,7 +79,10 @@ class LibraryViewModel(
 
     init {
         viewModelScope.launch {
-            repository.ensureBundledBookLoaded()
+            repository.ensureBundledBookLoaded { progress ->
+                _importState.value = ImportUiState.InProgress(progress)
+            }
+            _importState.value = ImportUiState.Idle
         }
     }
 

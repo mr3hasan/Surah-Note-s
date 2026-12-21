@@ -55,12 +55,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -70,7 +69,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -112,7 +110,6 @@ import com.example.util.toBengaliDigits
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
@@ -123,7 +120,6 @@ fun ReaderScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     var chromeVisible by remember { mutableStateOf(true) }
@@ -347,8 +343,8 @@ fun ReaderScreen(
                         state = listState,
                         userScrollEnabled = scale <= 1.02f,
                         contentPadding = PaddingValues(
-                            top = 84.dp,
-                            bottom = 140.dp,
+                            top = 74.dp,
+                            bottom = 68.dp,
                             start = 8.dp,
                             end = 8.dp,
                         ),
@@ -519,7 +515,7 @@ fun ReaderScreen(
                 }
             }
 
-            // Animated Bottom Reader Bar
+            // Animated Compact Bottom Reader Bar
             AnimatedVisibility(
                 visible = chromeVisible,
                 enter = slideInVertically { it } + fadeIn(),
@@ -528,137 +524,68 @@ fun ReaderScreen(
             ) {
                 Surface(
                     color = barColor.copy(alpha = 0.96f),
-                    shadowElevation = 6.dp,
+                    shadowElevation = 4.dp,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        // Reader mode quick chips
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ModeChip(
-                                label = stringResource(R.string.mode_day),
-                                selected = readerMode == ReaderMode.DAY,
-                                inkColor = inkColor,
-                                onClick = { viewModel.setReaderMode(ReaderMode.DAY) },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            ModeChip(
-                                label = stringResource(R.string.mode_sepia),
-                                selected = readerMode == ReaderMode.SEPIA,
-                                inkColor = inkColor,
-                                onClick = { viewModel.setReaderMode(ReaderMode.SEPIA) },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            ModeChip(
-                                label = stringResource(R.string.mode_night),
-                                selected = readerMode == ReaderMode.NIGHT,
-                                inkColor = inkColor,
-                                onClick = { viewModel.setReaderMode(ReaderMode.NIGHT) },
-                            )
-                        }
+                        val prev = state.previousChapter
+                        val next = state.nextChapter
 
-                        // Page jump slider
-                        if (pageCount > 1) {
+                        ChapterNavButton(
+                            icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            label = stringResource(R.string.reader_prev),
+                            enabled = prev != null,
+                            inkColor = inkColor,
+                            isLeadingIcon = true,
+                            onClick = { if (prev != null) viewModel.switchChapter(prev, 0) },
+                            modifier = Modifier.testTag("reader_prev_chapter"),
+                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showChapterSheet = true }
+                                .testTag("reader_chapters_sheet_button"),
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                Text(
-                                    text = (currentPage + 1).toBengaliDigits(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = inkColor,
-                                )
-                                Slider(
-                                    value = currentPage.toFloat(),
-                                    onValueChange = { value ->
-                                        val target = value.roundToInt().coerceIn(0, pageCount - 1)
-                                        scope.launch { listState.scrollToItem(target) }
-                                    },
-                                    valueRange = 0f..(pageCount - 1).toFloat(),
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = MaterialTheme.colorScheme.primary,
-                                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                                        inactiveTrackColor = inkColor.copy(alpha = 0.18f),
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("reader_page_slider"),
+                                Icon(
+                                    imageVector = Icons.Rounded.FormatListBulleted,
+                                    contentDescription = stringResource(R.string.cd_chapter_list),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = pageCount.toBengaliDigits(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = inkColor.copy(alpha = 0.72f),
+                                    text = stringResource(R.string.reader_chapters),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
 
-                        // Prev / Chapters / Next row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            val prev = state.previousChapter
-                            val next = state.nextChapter
-
-                            ChapterNavButton(
-                                icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                label = stringResource(R.string.reader_prev),
-                                enabled = prev != null,
-                                inkColor = inkColor,
-                                isLeadingIcon = true,
-                                onClick = { if (prev != null) viewModel.switchChapter(prev, 0) },
-                                modifier = Modifier.testTag("reader_prev_chapter"),
-                            )
-
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { showChapterSheet = true }
-                                    .testTag("reader_chapters_sheet_button"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FormatListBulleted,
-                                        contentDescription = stringResource(R.string.cd_chapter_list),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.reader_chapters),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-
-                            ChapterNavButton(
-                                icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                label = stringResource(R.string.reader_next),
-                                enabled = next != null,
-                                inkColor = inkColor,
-                                isLeadingIcon = false,
-                                onClick = { if (next != null) viewModel.switchChapter(next, 0) },
-                                modifier = Modifier.testTag("reader_next_chapter"),
-                            )
-                        }
+                        ChapterNavButton(
+                            icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            label = stringResource(R.string.reader_next),
+                            enabled = next != null,
+                            inkColor = inkColor,
+                            isLeadingIcon = false,
+                            onClick = { if (next != null) viewModel.switchChapter(next, 0) },
+                            modifier = Modifier.testTag("reader_next_chapter"),
+                        )
                     }
                 }
             }
@@ -669,7 +596,7 @@ fun ReaderScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = if (chromeVisible) 180.dp else 44.dp),
+                    .padding(bottom = if (chromeVisible) 68.dp else 44.dp),
             )
 
             // Quick Chapter Switcher Bottom Sheet
@@ -787,36 +714,6 @@ private fun PdfPageItem(
 }
 
 @Composable
-private fun ModeChip(
-    label: String,
-    selected: Boolean,
-    inkColor: Color,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.primary else inkColor.copy(alpha = 0.08f),
-        modifier = Modifier
-            .height(48.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                ),
-                color = if (selected) Color.White else inkColor,
-            )
-        }
-    }
-}
-
-@Composable
 private fun ChapterNavButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
@@ -828,29 +725,30 @@ private fun ChapterNavButton(
 ) {
     val contentColor = if (enabled) inkColor else inkColor.copy(alpha = 0.32f)
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = Color.Transparent,
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .minimumInteractiveComponentSize()
+            .height(34.dp)
+            .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (isLeadingIcon) {
-                Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(18.dp))
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = contentColor,
                 maxLines = 1,
             )
             if (!isLeadingIcon) {
-                Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(18.dp))
             }
         }
     }
