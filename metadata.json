@@ -1,0 +1,6 @@
+{
+  "name": "অধ্যায়",
+  "description": "ZIP ফাইল থেকে PDF সংগ্রহ করে অধ্যায় আকারে সাজানো ও পড়ার বাংলা বই পাঠক",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,96 @@
+<resources>
+    <string name="app_name">অধ্যায়</string>
+    <string name="app_subtitle">PDF বই ও অধ্যায় পাঠক</string>
+
+    <!-- Navigation & Actions -->
+    <string name="cd_back">ফিরে যান</string>
+    <string name="cd_search">খুঁজুন</string>
+    <string name="cd_clear_search">খোঁজা মুছুন</string>
+    <string name="cd_more_options">আরও অপশন</string>
+    <string name="cd_hero_banner">স্তূপ করা বই ও পান্ডুলিপির চিত্র</string>
+    <string name="cd_empty_shelf">জিপ ফোল্ডার থেকে বের হওয়া অধ্যায়ের চিত্র</string>
+    <string name="cd_book_cover">বইয়ের প্রচ্ছদ</string>
+    <string name="cd_bookmark">বুকমার্ক</string>
+    <string name="cd_bookmark_saved">বুকমার্ক সংরক্ষিত</string>
+    <string name="cd_reading_mode">পড়ার থিম পরিবর্তন</string>
+    <string name="cd_chapter_list">অধ্যায়ের তালিকা</string>
+    <string name="cd_prev_chapter">আগের অধ্যায়</string>
+    <string name="cd_next_chapter">পরের অধ্যায়</string>
+    <string name="cd_move_up">উপরে নিন</string>
+    <string name="cd_move_down">নিচে নিন</string>
+    <string name="cd_add_zip">ZIP ফাইল থেকে বই যোগ করুন</string>
+    <string name="cd_add_pdf">PDF অধ্যায় যোগ করুন</string>
+    <string name="cd_zoom_reset">জুম রিসেট</string>
+
+    <!-- Library Screen -->
+    <string name="library_greeting">আপনার ব্যক্তিগত পাঠাগার</string>
+    <string name="library_hero_title">ZIP থেকে অধ্যায়ভিত্তিক বই বানান</string>
+    <string name="library_hero_desc">PDF ফাইলভর্তি একটি ZIP ফাইল বেছে নিন — প্রতিটি PDF স্বয়ংক্রিয়ভাবে সুন্দর অধ্যায় হিসেবে সাজিয়ে দেওয়া হবে।</string>
+    <string name="action_import_zip">ZIP ফাইল আপলোড করুন</string>
+    <string name="action_import_pdfs">PDF ফাইল বেছে নিন</string>
+    <string name="section_continue_reading">পড়া চালিয়ে যান</string>
+    <string name="section_my_books">আমার বইসমূহ</string>
+    <string name="search_books_hint">বইয়ের নাম খুঁজুন...</string>
+    <string name="empty_title">এখনও কোনো বই যুক্ত হয়নি</string>
+    <string name="empty_subtitle">শুরু করতে আপনার PDF সমৃদ্ধ ZIP ফাইল অথবা আলাদা PDF ফাইল নির্বাচন করুন।</string>
+    <string name="step_one_title">ZIP বাছুন</string>
+    <string name="step_one_desc">PDF ভর্তি ফাইল</string>
+    <string name="step_two_title">অধ্যায় সাজানো</string>
+    <string name="step_two_desc">স্বয়ংক্রিয় ক্রম</string>
+    <string name="step_three_title">আরামে পড়ুন</string>
+    <string name="step_three_desc">জুম ও নাইট মোড</string>
+    <string name="no_search_results">কোনো বই খুঁজে পাওয়া যায়নি</string>
+
+    <!-- Book Detail / Chapters -->
+    <string name="tab_chapters">অধ্যায়সমূহ</string>
+    <string name="tab_bookmarks">বুকমার্ক</string>
+    <string name="action_start_reading">পড়া শুরু করুন</string>
+    <string name="action_continue_reading">পড়া চালিয়ে যান</string>
+    <string name="action_add_chapter">নতুন PDF যোগ</string>
+    <string name="action_reorder_done">সাজানো শেষ</string>
+    <string name="action_reorder">ক্রম সাজান</string>
+    <string name="search_chapters_hint">অধ্যায় খুঁজুন...</string>
+    <string name="chapter_prefix">অধ্যায়</string>
+    <string name="status_completed">সম্পন্ন</string>
+    <string name="status_reading">চলছে</string>
+    <string name="empty_bookmarks_title">কোনো বুকমার্ক নেই</string>
+    <string name="empty_bookmarks_desc">পড়ার সময় যেকোনো পৃষ্ঠায় বুকমার্ক আইকনে ট্যাপ করে এখানে সংরক্ষণ করুন।</string>
+
+    <!-- Reader -->
+    <string name="mode_day">দিন</string>
+    <string name="mode_sepia">সেপিয়া</string>
+    <string name="mode_night">রাত</string>
+    <string name="reader_prev">আগের অধ্যায়</string>
+    <string name="reader_next">পরের অধ্যায়</string>
+    <string name="reader_chapters">সূচিপত্র</string>
+    <string name="reader_loading_page">পৃষ্ঠা লোড হচ্ছে...</string>
+    <string name="reader_render_error">PDF পৃষ্ঠাটি লোড করা যায়নি।</string>
+    <string name="reader_zoom_hint">ডাবল-ট্যাপ বা পিঞ্চ করে জুম করুন</string>
+    <string name="reader_bookmark_added">বুকমার্ক সংরক্ষিত হয়েছে</string>
+    <string name="reader_bookmark_removed">বুকমার্ক মুছে ফেলা হয়েছে</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_importing_title">অধ্যায় প্রস্তুত হচ্ছে...</string>
+    <string name="dialog_rename_book">বইয়ের নাম পরিবর্তন</string>
+    <string name="dialog_rename_chapter">অধ্যায়ের নাম পরিবর্তন</string>
+    <string name="dialog_delete_book_title">বইটি মুছে ফেলবেন?</string>
+    <string name="dialog_delete_book_desc">এই বই এবং এর সব অধ্যায় ও বুকমার্ক স্থায়ীভাবে মুছে যাবে।</string>
+    <string name="dialog_delete_chapter_title">অধ্যায়টি মুছে ফেলবেন?</string>
+    <string name="dialog_delete_chapter_desc">এই অধ্যায় এবং এর বুকমার্ক স্থায়ীভাবে মুছে যাবে।</string>
+    <string name="label_title_input">নতুন নাম</string>
+    <string name="action_save">সংরক্ষণ করুন</string>
+    <string name="action_cancel">বাতিল</string>
+    <string name="action_delete">মুছে ফেলুন</string>
+    <string name="action_rename">নাম বদলান</string>
+    <string name="action_open">খুলুন</string>
+    <string name="action_dismiss">ঠিক আছে</string>
+
+    <!-- Messages -->
+    <string name="import_error_no_pdfs">নির্বাচিত ZIP ফাইলে কোনো বৈধ PDF ফাইল পাওয়া যায়নি।</string>
+    <string name="import_error_generic">ফাইলটি পড়তে সমস্যা হয়েছে। অনুগ্রহ করে অন্য একটি ZIP বা PDF ফাইল চেষ্টা করুন।</string>
+    <string name="import_success_format">%1$dটি অধ্যায় সফলভাবে যুক্ত হয়েছে!</string>
+    <string name="format_page_of">পৃষ্ঠা %1$s / %2$s</string>
+    <string name="format_chapter_count">%1$sটি অধ্যায়</string>
+    <string name="format_page_count">%1$s পৃষ্ঠা</string>
+    <string name="format_progress_percent">%1$s%% পড়া হয়েছে</string>
+</resources>
