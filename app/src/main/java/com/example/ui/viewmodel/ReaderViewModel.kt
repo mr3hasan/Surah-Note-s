@@ -5,9 +5,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.BookEntity
 import com.example.data.local.ChapterEntity
+import com.example.data.local.ChapterNoteEntity
 import com.example.data.local.ReaderMode
 import com.example.data.local.ReaderPreferences
+import com.example.data.local.ReadingLayout
 import com.example.data.repository.BookRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +22,8 @@ import kotlinx.coroutines.launch
 
 sealed interface ReaderEvent {
     data class BookmarkToggled(val saved: Boolean) : ReaderEvent
+    data object NoteSaved : ReaderEvent
+    data class FavoriteToggled(val favorite: Boolean) : ReaderEvent
 }
 
 data class ReaderUiState(
@@ -26,7 +31,10 @@ data class ReaderUiState(
     val chapters: List<ChapterEntity> = emptyList(),
     val activeChapter: ChapterEntity? = null,
     val bookmarkedPages: Set<Int> = emptySet(),
+    val chapterNotes: List<ChapterNoteEntity> = emptyList(),
     val readerMode: ReaderMode = ReaderMode.DAY,
+    val readingLayout: ReadingLayout = ReadingLayout.VERTICAL,
+    val keepScreenOn: Boolean = true,
     val initialPageIndex: Int = 0,
     val isLoading: Boolean = true,
 ) {
@@ -49,6 +57,7 @@ class ReaderViewModel(
     private val _activeChapterId = MutableStateFlow(initialChapterId)
     private val _initialPage = MutableStateFlow(initialPage)
     private val _bookmarkedPages = MutableStateFlow<Set<Int>>(emptySet())
+    private val _chapterNotes = MutableStateFlow<List<ChapterNoteEntity>>(emptyList())
     private val _events = MutableSharedFlow<ReaderEvent>()
     val events = _events.asSharedFlow()
 
@@ -69,23 +78,36 @@ class ReaderViewModel(
             initialPageIndex = _initialPage.value,
             isLoading = false,
         )
+    }.combine(_chapterNotes) { state, notes ->
+        state.copy(chapterNotes = notes)
+    }.combine(preferences.readingLayout) { state, layout ->
+        state.copy(readingLayout = layout)
+    }.combine(preferences.keepScreenOn) { state, keepOn ->
+        state.copy(keepScreenOn = keepOn)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = ReaderUiState(isLoading = true),
     )
 
+    private var bookmarkJob: Job? = null
+    private var notesJob: Job? = null
+
     init {
-        observeActiveChapterBookmarks(initialChapterId)
+        observeActiveChapterMeta(initialChapterId)
     }
 
-    private var bookmarkJob: kotlinx.coroutines.Job? = null
-
-    private fun observeActiveChapterBookmarks(chapterId: Long) {
+    private fun observeActiveChapterMeta(chapterId: Long) {
         bookmarkJob?.cancel()
+        notesJob?.cancel()
         bookmarkJob = viewModelScope.launch {
             repository.observeBookmarksForChapter(chapterId).collect { list ->
                 _bookmarkedPages.value = list.map { it.pageIndex }.toSet()
+            }
+        }
+        notesJob = viewModelScope.launch {
+            repository.observeNotesForChapter(chapterId).collect { list ->
+                _chapterNotes.value = list
             }
         }
     }
@@ -93,12 +115,19 @@ class ReaderViewModel(
     fun switchChapter(chapter: ChapterEntity, startPage: Int = chapter.lastReadPage) {
         _initialPage.value = startPage.coerceIn(0, (chapter.pageCount - 1).coerceAtLeast(0))
         _activeChapterId.value = chapter.id
-        observeActiveChapterBookmarks(chapter.id)
+        observeActiveChapterMeta(chapter.id)
     }
 
     fun recordPageProgress(chapter: ChapterEntity, pageIndex: Int) {
         viewModelScope.launch {
             repository.recordReadingProgress(bookId, chapter.id, pageIndex, chapter.pageCount)
+        }
+    }
+
+    fun recordReadingSeconds(deltaSeconds: Long) {
+        if (deltaSeconds <= 0L) return
+        viewModelScope.launch {
+            repository.recordReadingSeconds(deltaSeconds)
         }
     }
 
@@ -109,10 +138,33 @@ class ReaderViewModel(
         }
     }
 
+    fun toggleFavorite(chapter: ChapterEntity) {
+        viewModelScope.launch {
+            val next = !chapter.isFavorite
+            repository.toggleChapterFavorite(chapter.id, next)
+            _events.emit(ReaderEvent.FavoriteToggled(next))
+        }
+    }
+
+    fun saveNote(
+        chapter: ChapterEntity,
+        pageIndex: Int,
+        content: String,
+        existingNote: ChapterNoteEntity? = null,
+    ) {
+        viewModelScope.launch {
+            repository.saveNote(bookId, chapter.id, chapter.title, pageIndex, content, existingNote)
+            _events.emit(ReaderEvent.NoteSaved)
+        }
+    }
+
+    fun deleteNote(noteId: Long) {
+        viewModelScope.launch { repository.deleteNote(noteId) }
+    }
+
     fun cycleReaderMode() {
         viewModelScope.launch {
-            val current = uiState.value.readerMode
-            val next = when (current) {
+            val next = when (uiState.value.readerMode) {
                 ReaderMode.DAY -> ReaderMode.SEPIA
                 ReaderMode.SEPIA -> ReaderMode.NIGHT
                 ReaderMode.NIGHT -> ReaderMode.DAY
@@ -122,9 +174,15 @@ class ReaderViewModel(
     }
 
     fun setReaderMode(mode: ReaderMode) {
-        viewModelScope.launch {
-            preferences.setReaderMode(mode)
-        }
+        viewModelScope.launch { preferences.setReaderMode(mode) }
+    }
+
+    fun setReadingLayout(layout: ReadingLayout) {
+        viewModelScope.launch { preferences.setReadingLayout(layout) }
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch { preferences.setKeepScreenOn(enabled) }
     }
 
     class Factory(

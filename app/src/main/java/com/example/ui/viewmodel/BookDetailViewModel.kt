@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.BookEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.ChapterEntity
+import com.example.data.local.ChapterNoteEntity
 import com.example.data.pdf.ImportProgress
 import com.example.data.pdf.ImportResult
 import com.example.data.repository.BookRepository
@@ -30,7 +31,9 @@ data class BookDetailUiState(
     val book: BookEntity? = null,
     val chapters: List<ChapterEntity> = emptyList(),
     val filteredChapters: List<ChapterEntity> = emptyList(),
+    val favoriteChapters: List<ChapterEntity> = emptyList(),
     val bookmarks: List<BookmarkEntity> = emptyList(),
+    val notes: List<ChapterNoteEntity> = emptyList(),
     val searchQuery: String = "",
     val isReordering: Boolean = false,
     val isLoading: Boolean = true,
@@ -65,27 +68,30 @@ class BookDetailViewModel(
         repository.observeBook(bookId),
         repository.observeChapters(bookId),
         repository.observeBookmarksForBook(bookId),
+        repository.observeNotesForBook(bookId),
         _searchQuery,
-        _isReordering,
-    ) { book, chapters, bookmarks, query, reordering ->
-        val trimmed = query.trim()
+    ) { book, chapters, bookmarks, notes, query ->
+        BookDetailUiState(
+            book = book,
+            chapters = chapters,
+            filteredChapters = chapters,
+            favoriteChapters = chapters.filter { it.isFavorite },
+            bookmarks = bookmarks,
+            notes = notes,
+            searchQuery = query,
+            isLoading = false,
+        )
+    }.combine(_isReordering) { state, reordering ->
+        val trimmed = state.searchQuery.trim()
         val filtered = if (trimmed.isEmpty() || reordering) {
-            chapters
+            state.chapters
         } else {
-            chapters.filter { ch ->
+            state.chapters.filter { ch ->
                 ch.title.contains(trimmed, ignoreCase = true) ||
                     ch.originalFileName.contains(trimmed, ignoreCase = true)
             }
         }
-        BookDetailUiState(
-            book = book,
-            chapters = chapters,
-            filteredChapters = filtered,
-            bookmarks = bookmarks,
-            searchQuery = query,
-            isReordering = reordering,
-            isLoading = false,
-        )
+        state.copy(isReordering = reordering, filteredChapters = filtered)
     }.combine(_importState) { state, importState ->
         state.copy(importState = importState)
     }.stateIn(
@@ -103,6 +109,12 @@ class BookDetailViewModel(
         if (_isReordering.value) _searchQuery.value = ""
     }
 
+    fun toggleFavorite(chapter: ChapterEntity) {
+        viewModelScope.launch {
+            repository.toggleChapterFavorite(chapter.id, !chapter.isFavorite)
+        }
+    }
+
     fun moveChapterUp(chapterId: Long) {
         viewModelScope.launch { repository.moveChapter(bookId, chapterId, -1) }
     }
@@ -115,6 +127,10 @@ class BookDetailViewModel(
         viewModelScope.launch { repository.renameBook(bookId, newTitle) }
     }
 
+    fun updateCategory(category: String) {
+        viewModelScope.launch { repository.updateBookCategory(bookId, category) }
+    }
+
     fun renameChapter(chapterId: Long, newTitle: String) {
         viewModelScope.launch { repository.renameChapter(chapterId, newTitle) }
     }
@@ -125,6 +141,16 @@ class BookDetailViewModel(
 
     fun deleteBookmark(bookmarkId: Long) {
         viewModelScope.launch { repository.deleteBookmark(bookmarkId) }
+    }
+
+    fun saveNote(chapter: ChapterEntity, content: String, existingNote: ChapterNoteEntity? = null) {
+        viewModelScope.launch {
+            repository.saveNote(bookId, chapter.id, chapter.title, existingNote?.pageIndex ?: chapter.lastReadPage, content, existingNote)
+        }
+    }
+
+    fun deleteNote(noteId: Long) {
+        viewModelScope.launch { repository.deleteNote(noteId) }
     }
 
     fun deleteBook() {

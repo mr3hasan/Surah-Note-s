@@ -4,6 +4,21 @@ private val BENGALI_DIGITS = charArrayOf('০', '১', '২', '৩', '৪', '৫
 
 fun Int.toBengaliDigits(): String = toString().toBengaliDigits()
 
+fun Long.toBengaliDigits(): String = toString().toBengaliDigits()
+
+fun formatReadingDuration(totalSeconds: Long, emptyLabel: String = "এখনও শুরু হয়নি"): String {
+    if (totalSeconds <= 0L) return emptyLabel
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return when {
+        hours > 0L && minutes > 0L -> "${hours.toBengaliDigits()} ঘণ্টা ${minutes.toBengaliDigits()} মিনিট"
+        hours > 0L -> "${hours.toBengaliDigits()} ঘণ্টা"
+        minutes > 0L -> "${minutes.toBengaliDigits()} মিনিট"
+        else -> "${seconds.toBengaliDigits()} সেকেন্ড"
+    }
+}
+
 fun String.toBengaliDigits(): String = buildString(length) {
     for (ch in this@toBengaliDigits) {
         if (ch in '0'..'9') {

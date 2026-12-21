@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.local.AppFontOption
 
 val HindSiliguriFamily = FontFamily(
     Font(R.font.hind_siliguri, FontWeight.Normal),
@@ -22,77 +23,108 @@ val NotoSerifBengaliFamily = FontFamily(
     Font(R.font.noto_serif_bengali, FontWeight.Bold),
 )
 
-val AppTypography = Typography(
-    displaySmall = TextStyle(
-        fontFamily = NotoSerifBengaliFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
-        lineHeight = 38.sp,
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = NotoSerifBengaliFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = NotoSerifBengaliFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 28.sp,
-    ),
-    titleLarge = TextStyle(
-        fontFamily = NotoSerifBengaliFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 25.sp,
-    ),
-    titleMedium = TextStyle(
-        fontFamily = HindSiliguriFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-    ),
-    titleSmall = TextStyle(
-        fontFamily = HindSiliguriFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = HindSiliguriFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = HindSiliguriFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-    ),
-    bodySmall = TextStyle(
-        fontFamily = HindSiliguriFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-    ),
-    labelLarge = TextStyle(
-        fontFamily = HindSiliguriFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-    ),
-    labelMedium = TextStyle(
-        fontFamily = HindSiliguriFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-    ),
-    labelSmall = TextStyle(
-        fontFamily = HindSiliguriFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-    ),
+val TiroBanglaFamily = FontFamily(
+    Font(R.font.tiro_bangla, FontWeight.Normal),
+    Font(R.font.tiro_bangla, FontWeight.Medium),
+    Font(R.font.tiro_bangla, FontWeight.SemiBold),
+    Font(R.font.tiro_bangla, FontWeight.Bold),
 )
+
+fun AppFontOption.toFontFamily(): FontFamily = when (this) {
+    AppFontOption.HIND_SILIGURI -> HindSiliguriFamily
+    AppFontOption.NOTO_SERIF_BENGALI -> NotoSerifBengaliFamily
+    AppFontOption.TIRO_BANGLA -> TiroBanglaFamily
+}
+
+fun buildAppTypography(
+    fontOption: AppFontOption = AppFontOption.HIND_SILIGURI,
+    baseFontSizeSp: Int = 18,
+): Typography {
+    val bodyFamily = fontOption.toFontFamily()
+    val headingFamily = when (fontOption) {
+        AppFontOption.HIND_SILIGURI -> NotoSerifBengaliFamily
+        AppFontOption.NOTO_SERIF_BENGALI -> NotoSerifBengaliFamily
+        AppFontOption.TIRO_BANGLA -> TiroBanglaFamily
+    }
+    // Scale relative to 16sp baseline (18sp default matches crisp Bengali reading legibility)
+    val delta = (baseFontSizeSp.coerceIn(13, 24) - 16) * 0.45f
+    fun sz(base: Float) = (base + delta).sp
+    fun lh(base: Float) = (base + delta * 1.35f).sp
+
+    return Typography(
+        displaySmall = TextStyle(
+            fontFamily = headingFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = sz(30f),
+            lineHeight = lh(38f),
+        ),
+        headlineMedium = TextStyle(
+            fontFamily = headingFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = sz(24f),
+            lineHeight = lh(32f),
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = headingFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = sz(20f),
+            lineHeight = lh(28f),
+        ),
+        titleLarge = TextStyle(
+            fontFamily = headingFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = sz(18f),
+            lineHeight = lh(25f),
+        ),
+        titleMedium = TextStyle(
+            fontFamily = bodyFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = sz(16f),
+            lineHeight = lh(22f),
+        ),
+        titleSmall = TextStyle(
+            fontFamily = bodyFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = sz(14f),
+            lineHeight = lh(20f),
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = bodyFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = baseFontSizeSp.coerceIn(13, 24).sp,
+            lineHeight = (baseFontSizeSp.coerceIn(13, 24) * 1.5f).sp,
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = bodyFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = sz(14f),
+            lineHeight = lh(20f),
+        ),
+        bodySmall = TextStyle(
+            fontFamily = bodyFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = sz(12f),
+            lineHeight = lh(16f),
+        ),
+        labelLarge = TextStyle(
+            fontFamily = bodyFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = sz(14f),
+            lineHeight = lh(20f),
+        ),
+        labelMedium = TextStyle(
+            fontFamily = bodyFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = sz(12f),
+            lineHeight = lh(16f),
+        ),
+        labelSmall = TextStyle(
+            fontFamily = bodyFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = sz(11f),
+            lineHeight = lh(14f),
+        ),
+    )
+}
+
+val AppTypography = buildAppTypography()

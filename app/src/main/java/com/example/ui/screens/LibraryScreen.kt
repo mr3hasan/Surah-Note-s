@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.rounded.Add
@@ -44,11 +46,13 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -84,11 +88,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.BookWithSummary
+import com.example.data.local.ChapterEntity
 import com.example.ui.components.BookCoverTile
+import com.example.ui.components.CategoryDialog
 import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.ImportingProgressDialog
 import com.example.ui.components.RenameDialog
 import com.example.ui.components.SearchInputBar
+import com.example.ui.theme.AntiqueGold
 import com.example.ui.viewmodel.ImportUiState
 import com.example.ui.viewmodel.LibraryEvent
 import com.example.ui.viewmodel.LibraryViewModel
@@ -106,21 +113,18 @@ fun LibraryScreen(
 
     var bookToRename by remember { mutableStateOf<BookWithSummary?>(null) }
     var bookToDelete by remember { mutableStateOf<BookWithSummary?>(null) }
+    var bookToCategorize by remember { mutableStateOf<BookWithSummary?>(null) }
 
     val zipPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            viewModel.importZip(uri)
-        }
+        if (uri != null) viewModel.importZip(uri)
     }
 
     val pdfPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-        if (uris.isNotEmpty()) {
-            viewModel.importPdfs(uris)
-        }
+        if (uris.isNotEmpty()) viewModel.importPdfs(uris)
     }
 
     val launchZipPicker = {
@@ -152,6 +156,7 @@ fun LibraryScreen(
                 is LibraryEvent.ErrorGeneric -> {
                     snackbarHostState.showSnackbar(context.getString(R.string.import_error_generic))
                 }
+                else -> Unit
             }
         }
     }
@@ -160,10 +165,7 @@ fun LibraryScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.navigationBarsPadding(),
-            )
+            SnackbarHost(hostState = snackbarHostState)
         },
         floatingActionButton = {
             if (state.allBooks.isNotEmpty()) {
@@ -173,7 +175,6 @@ fun LibraryScreen(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
-                        .navigationBarsPadding()
                         .size(52.dp)
                         .testTag("fab_import_zip"),
                 ) {
@@ -207,12 +208,12 @@ fun LibraryScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // Branded Header
+                // Clean Branded Header
                 item {
                     LibraryHeader(bookCount = state.allBooks.size)
                 }
 
-                // Editorial Hero Banner for ZIP -> Chapters creation
+                // Compact Import Banner
                 item {
                     ImportHeroBanner(
                         compact = state.allBooks.isNotEmpty(),
@@ -233,9 +234,9 @@ fun LibraryScreen(
                 } else if (state.allBooks.isNotEmpty()) {
                     // Continue Reading Card
                     val continueBook = state.continueBook
-                    if (continueBook != null && state.searchQuery.isBlank()) {
+                    if (continueBook != null && state.searchQuery.isBlank() && state.selectedCategory.isEmpty()) {
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = stringResource(R.string.section_continue_reading),
                                     style = MaterialTheme.typography.titleLarge,
@@ -260,9 +261,43 @@ fun LibraryScreen(
                         }
                     }
 
-                    // Search + Section Title
+                    // Favorite Chapters Quick Strip
+                    if (state.favoriteChapters.isNotEmpty() && state.searchQuery.isBlank()) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Star,
+                                        contentDescription = null,
+                                        tint = AntiqueGold,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = "প্রিয় অধ্যায়",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(state.favoriteChapters, key = { it.id }) { chapter ->
+                                        FavoriteChapterChip(
+                                            chapter = chapter,
+                                            onClick = {
+                                                onContinueReading(chapter.bookId, chapter.id, chapter.lastReadPage)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Search + Category filter chips + Section Title
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -285,6 +320,26 @@ fun LibraryScreen(
                                 placeholder = stringResource(R.string.search_books_hint),
                                 testTag = "library_search_input",
                             )
+                            if (state.categories.isNotEmpty()) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    item {
+                                        FilterChip(
+                                            selected = state.selectedCategory.isEmpty(),
+                                            onClick = { viewModel.selectCategory("") },
+                                            label = { Text("সব") },
+                                        )
+                                    }
+                                    items(state.categories, key = { it }) { cat ->
+                                        FilterChip(
+                                            selected = state.selectedCategory == cat,
+                                            onClick = {
+                                                viewModel.selectCategory(if (state.selectedCategory == cat) "" else cat)
+                                            },
+                                            label = { Text(cat) },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -315,13 +370,12 @@ fun LibraryScreen(
                                         summary = summary,
                                         onOpen = { onOpenBook(summary.book.id) },
                                         onRename = { bookToRename = summary },
+                                        onCategory = { bookToCategorize = summary },
                                         onDelete = { bookToDelete = summary },
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
-                                if (rowBooks.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
+                                if (rowBooks.size == 1) Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     } else {
@@ -330,6 +384,7 @@ fun LibraryScreen(
                                 summary = summary,
                                 onOpen = { onOpenBook(summary.book.id) },
                                 onRename = { bookToRename = summary },
+                                onCategory = { bookToCategorize = summary },
                                 onDelete = { bookToDelete = summary },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -357,6 +412,18 @@ fun LibraryScreen(
         )
     }
 
+    bookToCategorize?.let { target ->
+        CategoryDialog(
+            initialCategory = target.book.category,
+            existingCategories = state.categories,
+            onDismiss = { bookToCategorize = null },
+            onSave = { category ->
+                viewModel.updateBookCategory(target.book.id, category)
+                bookToCategorize = null
+            },
+        )
+    }
+
     bookToDelete?.let { target ->
         ConfirmDeleteDialog(
             title = stringResource(R.string.dialog_delete_book_title),
@@ -375,17 +442,17 @@ private fun LibraryHeader(bookCount: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp),
+            .padding(top = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Surface(
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.primary,
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -393,19 +460,19 @@ private fun LibraryHeader(bookCount: Int) {
                         imageVector = Icons.Rounded.MenuBook,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
             Column {
                 Text(
                     text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = stringResource(R.string.library_greeting),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -418,11 +485,49 @@ private fun LibraryHeader(bookCount: Int) {
             ) {
                 Text(
                     text = "${bookCount.toBengaliDigits()} বই",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteChapterChip(
+    chapter: ChapterEntity,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, AntiqueGold.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag("fav_chapter_chip_${chapter.id}"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Star,
+                contentDescription = null,
+                tint = AntiqueGold,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = chapter.title,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 180.dp),
+            )
         }
     }
 }
@@ -441,7 +546,6 @@ private fun ImportHeroBanner(
         tonalElevation = 1.dp,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Hero editorial artwork on the right side
             Image(
                 painter = painterResource(id = R.drawable.img_library_hero),
                 contentDescription = stringResource(R.string.cd_hero_banner),
@@ -451,7 +555,6 @@ private fun ImportHeroBanner(
                 alpha = if (compact) 0.55f else 0.85f,
             )
 
-            // Warm gradient scrim so Bengali text on the left is razor-sharp in light & dark modes
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -503,17 +606,9 @@ private fun ImportHeroBanner(
                                 .height(48.dp)
                                 .testTag("hero_import_zip_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.UploadFile,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "ZIP",
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                            )
+                            Text("ZIP", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                         }
 
                         OutlinedButton(
@@ -528,17 +623,9 @@ private fun ImportHeroBanner(
                                 .height(48.dp)
                                 .testTag("hero_import_pdfs_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PictureAsPdf,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
+                            Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "PDF",
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                            )
+                            Text("PDF", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                         }
                     }
                 }
@@ -601,17 +688,9 @@ private fun ImportHeroBanner(
                                 .height(48.dp)
                                 .testTag("hero_import_zip_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.UploadFile,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "ZIP আপলোড",
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                            )
+                            Text("ZIP আপলোড", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                         }
 
                         OutlinedButton(
@@ -627,17 +706,9 @@ private fun ImportHeroBanner(
                                 .height(48.dp)
                                 .testTag("hero_import_pdfs_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PictureAsPdf,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
+                            Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "PDF বাছুন",
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                            )
+                            Text("PDF বাছুন", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                         }
                     }
                 }
@@ -686,34 +757,13 @@ private fun EmptyLibraryCard() {
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
 
-            Spacer(modifier = Modifier.height(2.dp))
-
-            // 3-step visual workflow
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                StepBadge(
-                    stepNum = "১",
-                    icon = Icons.Outlined.FolderZip,
-                    title = stringResource(R.string.step_one_title),
-                    subtitle = stringResource(R.string.step_one_desc),
-                    modifier = Modifier.weight(1f),
-                )
-                StepBadge(
-                    stepNum = "২",
-                    icon = Icons.Outlined.AutoStories,
-                    title = stringResource(R.string.step_two_title),
-                    subtitle = stringResource(R.string.step_two_desc),
-                    modifier = Modifier.weight(1f),
-                )
-                StepBadge(
-                    stepNum = "৩",
-                    icon = Icons.Outlined.PictureAsPdf,
-                    title = stringResource(R.string.step_three_title),
-                    subtitle = stringResource(R.string.step_three_desc),
-                    modifier = Modifier.weight(1f),
-                )
+                StepBadge("১", Icons.Outlined.FolderZip, stringResource(R.string.step_one_title), stringResource(R.string.step_one_desc), Modifier.weight(1f))
+                StepBadge("২", Icons.Outlined.AutoStories, stringResource(R.string.step_two_title), stringResource(R.string.step_two_desc), Modifier.weight(1f))
+                StepBadge("৩", Icons.Outlined.PictureAsPdf, stringResource(R.string.step_three_title), stringResource(R.string.step_three_desc), Modifier.weight(1f))
             }
         }
     }
@@ -744,12 +794,7 @@ private fun StepBadge(
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(18.dp),
-                )
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
             }
             Text(
                 text = "$stepNum. $title",
@@ -780,32 +825,32 @@ private fun ContinueReadingCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .testTag("continue_reading_card"),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.52f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             BookCoverTile(
                 title = summary.book.title,
                 colorIndex = summary.book.colorIndex,
                 showSubtitle = false,
                 modifier = Modifier
-                    .width(74.dp)
-                    .height(104.dp),
+                    .width(66.dp)
+                    .height(92.dp),
             )
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
                     text = summary.book.title,
@@ -838,23 +883,12 @@ private fun ContinueReadingCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(
-                            R.string.format_progress_percent,
-                            progressPercent.toBengaliDigits(),
-                        ),
+                        text = stringResource(R.string.format_progress_percent, progressPercent.toBengaliDigits()),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(16.dp),
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                         Text(
                             text = stringResource(R.string.action_continue_reading),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -872,6 +906,7 @@ private fun BookShelfCard(
     summary: BookWithSummary,
     onOpen: () -> Unit,
     onRename: () -> Unit,
+    onCategory: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -899,30 +934,35 @@ private fun BookShelfCard(
                 title = summary.book.title,
                 colorIndex = summary.book.colorIndex,
                 modifier = Modifier
-                    .width(68.dp)
-                    .height(96.dp),
+                    .width(66.dp)
+                    .height(94.dp),
             )
 
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Text(
-                        text = summary.book.title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(top = 2.dp),
-                    )
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Column(modifier = Modifier.weight(1f).padding(top = 2.dp)) {
+                        Text(
+                            text = summary.book.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (summary.book.category.isNotBlank()) {
+                            Text(
+                                text = summary.book.category,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     Box {
                         IconButton(
                             onClick = { menuExpanded = true },
@@ -935,34 +975,26 @@ private fun BookShelfCard(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.action_rename)) },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null)
-                                },
+                                leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
                                     onRename()
                                 },
                             )
                             DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.action_delete),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
+                                text = { Text("ক্যাটাগরি বদলান") },
+                                leadingIcon = { Icon(Icons.Outlined.FolderOpen, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onCategory()
                                 },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Outlined.DeleteOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = {
                                     menuExpanded = false
                                     onDelete()
@@ -972,19 +1004,9 @@ private fun BookShelfCard(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InfoPill(
-                        text = stringResource(
-                            R.string.format_chapter_count,
-                            summary.chapterCount.toBengaliDigits(),
-                        ),
-                    )
-                    InfoPill(
-                        text = stringResource(
-                            R.string.format_page_count,
-                            summary.totalPages.toBengaliDigits(),
-                        ),
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    InfoPill(stringResource(R.string.format_chapter_count, summary.chapterCount.toBengaliDigits()))
+                    InfoPill(stringResource(R.string.format_page_count, summary.totalPages.toBengaliDigits()))
                 }
 
                 Row(
@@ -1020,10 +1042,7 @@ private fun BookShelfCard(
 
 @Composable
 private fun InfoPill(text: String) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
+    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
