@@ -35,6 +35,7 @@ data class ReaderUiState(
     val readerMode: ReaderMode = ReaderMode.DAY,
     val readingLayout: ReadingLayout = ReadingLayout.VERTICAL,
     val keepScreenOn: Boolean = true,
+    val pageTurnSoundEnabled: Boolean = true,
     val initialPageIndex: Int = 0,
     val isLoading: Boolean = true,
 ) {
@@ -84,6 +85,8 @@ class ReaderViewModel(
         state.copy(readingLayout = layout)
     }.combine(preferences.keepScreenOn) { state, keepOn ->
         state.copy(keepScreenOn = keepOn)
+    }.combine(preferences.pageTurnSoundEnabled) { state, soundOn ->
+        state.copy(pageTurnSoundEnabled = soundOn)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -183,6 +186,10 @@ class ReaderViewModel(
 
     fun setKeepScreenOn(enabled: Boolean) {
         viewModelScope.launch { preferences.setKeepScreenOn(enabled) }
+    }
+
+    fun setPageTurnSoundEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setPageTurnSoundEnabled(enabled) }
     }
 
     class Factory(

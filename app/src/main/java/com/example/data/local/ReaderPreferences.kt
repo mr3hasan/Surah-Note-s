@@ -52,6 +52,7 @@ class ReaderPreferences(private val context: Context) {
     private val readerModeKey = stringPreferencesKey("reader_mode")
     private val readingLayoutKey = stringPreferencesKey("reading_layout")
     private val keepScreenOnKey = booleanPreferencesKey("keep_screen_on")
+    private val pageTurnSoundKey = booleanPreferencesKey("page_turn_sound_enabled")
     private val appThemeModeKey = stringPreferencesKey("app_theme_mode")
     private val appThemePresetKey = stringPreferencesKey("app_theme_preset")
     private val appFontOptionKey = stringPreferencesKey("app_font_option")
@@ -76,6 +77,10 @@ class ReaderPreferences(private val context: Context) {
 
     val keepScreenOn: Flow<Boolean> = context.readerDataStore.data.map { prefs ->
         prefs[keepScreenOnKey] ?: true
+    }
+
+    val pageTurnSoundEnabled: Flow<Boolean> = context.readerDataStore.data.map { prefs ->
+        prefs[pageTurnSoundKey] ?: true
     }
 
     val appThemeMode: Flow<AppThemeMode> = context.readerDataStore.data.map { prefs ->
@@ -118,6 +123,10 @@ class ReaderPreferences(private val context: Context) {
 
     suspend fun setKeepScreenOn(enabled: Boolean) {
         context.readerDataStore.edit { it[keepScreenOnKey] = enabled }
+    }
+
+    suspend fun setPageTurnSoundEnabled(enabled: Boolean) {
+        context.readerDataStore.edit { it[pageTurnSoundKey] = enabled }
     }
 
     suspend fun setAppThemeMode(mode: AppThemeMode) {

@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,28 +74,40 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -103,6 +116,7 @@ import com.example.R
 import com.example.data.local.ChapterEntity
 import com.example.data.local.ReaderMode
 import com.example.data.local.ReadingLayout
+import com.example.data.pdf.PageFlipSoundPlayer
 import com.example.data.pdf.PdfPageRenderer
 import com.example.ui.components.ChapterNotesSheet
 import com.example.ui.components.GoToPageDialog
@@ -126,7 +140,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private fun Context.findActivity(): Activity? {
     var ctx: Context? = this
@@ -136,6 +153,15 @@ private fun Context.findActivity(): Activity? {
     }
     return null
 }
+
+private data class RenderedZoomTile(
+    val pageIndex: Int,
+    val bitmap: Bitmap,
+    val visLeft: Int,
+    val visTop: Int,
+    val visWidth: Int,
+    val visHeight: Int,
+)
 
 @OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
@@ -317,15 +343,40 @@ fun ReaderScreen(
             val listState = rememberLazyListState(initialFirstVisibleItemIndex = startPage)
             val pagerState = rememberPagerState(initialPage = startPage, pageCount = { pageCount.coerceAtLeast(1) })
 
+            val soundPlayer = remember(context) { PageFlipSoundPlayer(context) }
+            val currentSoundEnabled by rememberUpdatedState(state.pageTurnSoundEnabled)
+            DisposableEffect(soundPlayer) {
+                onDispose { soundPlayer.close() }
+            }
+
+            var lastFlipSoundPage by remember(chapter.id, readingLayout) { mutableIntStateOf(startPage) }
+
             LaunchedEffect(chapter.id, rendererReady, readingLayout) {
                 if (rendererReady && pageCount > 0) {
                     val target = state.initialPageIndex.coerceIn(0, pageCount - 1)
+                    lastFlipSoundPage = target
                     if (readingLayout == ReadingLayout.HORIZONTAL) {
                         pagerState.scrollToPage(target)
                     } else {
                         listState.scrollToItem(target)
                     }
                 }
+            }
+
+            // Trigger crisp paper page-flip sound when turning pages in horizontal book mode
+            LaunchedEffect(chapter.id, readingLayout, rendererReady) {
+                if (!rendererReady || readingLayout != ReadingLayout.HORIZONTAL) return@LaunchedEffect
+                snapshotFlow { pagerState.currentPage }
+                    .distinctUntilChanged()
+                    .collect { newPage ->
+                        if (newPage != lastFlipSoundPage) {
+                            val forward = newPage > lastFlipSoundPage
+                            lastFlipSoundPage = newPage
+                            if (currentSoundEnabled) {
+                                soundPlayer.playFlip(forward = forward)
+                            }
+                        }
+                    }
             }
 
             val currentPage by remember(readingLayout) {
@@ -363,6 +414,10 @@ fun ReaderScreen(
             var scale by remember(chapter.id, readingLayout) { mutableFloatStateOf(1f) }
             var offsetX by remember(chapter.id, readingLayout) { mutableFloatStateOf(0f) }
             var offsetY by remember(chapter.id, readingLayout) { mutableFloatStateOf(0f) }
+            var isGesturing by remember(chapter.id, readingLayout) { mutableStateOf(false) }
+
+            val pageUnscaledRects = remember(chapter.id, readingLayout) { mutableStateMapOf<Int, Rect>() }
+            var zoomTiles by remember(chapter.id, readingLayout) { mutableStateOf<List<RenderedZoomTile>>(emptyList()) }
 
             val isBookmarked = state.bookmarkedPages.contains(currentPage)
 
@@ -373,12 +428,13 @@ fun ReaderScreen(
                         detectTapGestures(
                             onTap = { chromeVisible = !chromeVisible },
                             onDoubleTap = {
+                                zoomTiles = emptyList()
                                 if (scale > 1.2f) {
                                     scale = 1f
                                     offsetX = 0f
                                     offsetY = 0f
                                 } else {
-                                    scale = 2.2f
+                                    scale = 2.5f
                                 }
                             },
                         )
@@ -386,32 +442,143 @@ fun ReaderScreen(
                     .pointerInput(chapter.id, readingLayout) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
-                            do {
-                                val event = awaitPointerEvent()
-                                val zoomChange = event.calculateZoom()
-                                val panChange = event.calculatePan()
-                                val pointerCount = event.changes.count { it.pressed }
+                            var modified = false
+                            try {
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val zoomChange = event.calculateZoom()
+                                    val panChange = event.calculatePan()
+                                    val pointerCount = event.changes.count { it.pressed }
 
-                                if (pointerCount >= 2 || scale > 1.02f) {
-                                    val newScale = (scale * zoomChange).coerceIn(1f, 3.5f)
-                                    val maxOffsetX = (size.width * (newScale - 1f)) / 2f
-                                    val maxOffsetY = (size.height * (newScale - 1f)) / 2f
-                                    scale = newScale
-                                    if (newScale > 1.02f) {
-                                        offsetX = (offsetX + panChange.x).coerceIn(-maxOffsetX, maxOffsetX)
-                                        offsetY = (offsetY + panChange.y).coerceIn(-maxOffsetY, maxOffsetY)
-                                        event.changes.forEach { it.consume() }
-                                    } else {
-                                        offsetX = 0f
-                                        offsetY = 0f
+                                    if (pointerCount >= 2 || scale > 1.02f) {
+                                        val newScale = (scale * zoomChange).coerceIn(1f, 5.0f)
+                                        val maxOffsetX = (size.width * (newScale - 1f)) / 2f
+                                        val maxOffsetY = (size.height * (newScale - 1f)) / 2f
+                                        if (newScale != scale || panChange.x != 0f || panChange.y != 0f) {
+                                            if (!modified) {
+                                                modified = true
+                                                isGesturing = true
+                                                zoomTiles = emptyList()
+                                            }
+                                            scale = newScale
+                                            if (newScale > 1.02f) {
+                                                offsetX = (offsetX + panChange.x).coerceIn(-maxOffsetX, maxOffsetX)
+                                                offsetY = (offsetY + panChange.y).coerceIn(-maxOffsetY, maxOffsetY)
+                                                event.changes.forEach { it.consume() }
+                                            } else {
+                                                offsetX = 0f
+                                                offsetY = 0f
+                                            }
+                                        }
                                     }
-                                }
-                            } while (event.changes.any { it.pressed })
+                                } while (event.changes.any { it.pressed })
+                            } finally {
+                                if (modified) isGesturing = false
+                            }
                         }
                     },
             ) {
                 val density = LocalDensity.current
                 val containerWidthPx = with(density) { maxWidth.roundToPx() }.coerceAtLeast(600)
+                val containerHeightPx = with(density) { maxHeight.roundToPx() }.coerceAtLeast(600)
+                val hPadPx = with(density) { 8.dp.toPx() }
+                val topPadPx = with(density) { 74.dp.toPx() }
+                val bottomPadPx = with(density) { 68.dp.toPx() }
+
+                // Supersampled base render width so even unzoomed 100% text is super crisp
+                val baseTargetWidthPx = remember(containerWidthPx) {
+                    (containerWidthPx * 1.5f).roundToInt().coerceIn(1080, 2200)
+                }
+
+                // Clear stale tiles instantly whenever view transforms change
+                LaunchedEffect(scale, offsetX, offsetY, isGesturing, readingLayout, chapter.id) {
+                    zoomTiles = emptyList()
+                }
+
+                // Re-render visible cropped region(s) directly from PDF vector glyphs when zoomed
+                LaunchedEffect(
+                    chapter.id,
+                    rendererReady,
+                    readingLayout,
+                    scale,
+                    offsetX,
+                    offsetY,
+                    isGesturing,
+                    listState.firstVisibleItemIndex,
+                    listState.firstVisibleItemScrollOffset,
+                    pagerState.currentPage,
+                    containerWidthPx,
+                    containerHeightPx,
+                    pageUnscaledRects.size,
+                ) {
+                    if (!rendererReady || isGesturing || scale <= 1.15f) {
+                        zoomTiles = emptyList()
+                        return@LaunchedEffect
+                    }
+                    delay(110L)
+
+                    val targets = if (readingLayout == ReadingLayout.HORIZONTAL) {
+                        val activeIdx = pagerState.currentPage
+                        val ratio = renderer.getCachedAspectRatio(activeIdx) ?: 1.414f
+                        val pageW = (containerWidthPx - 2f * hPadPx).coerceAtLeast(100f)
+                        val pageH = pageW * ratio
+                        val availH = (containerHeightPx - topPadPx - bottomPadPx).coerceAtLeast(100f)
+                        val top = topPadPx + (availH - pageH) / 2f
+                        listOf(activeIdx to Rect(hPadPx, top, hPadPx + pageW, top + pageH))
+                    } else {
+                        pageUnscaledRects.entries.map { it.key to it.value }
+                    }
+
+                    val centerX = containerWidthPx / 2f
+                    val centerY = containerHeightPx / 2f
+                    val newTiles = mutableListOf<RenderedZoomTile>()
+
+                    for ((pageIdx, rect) in targets) {
+                        val screenL = centerX + (rect.left - centerX) * scale + offsetX
+                        val screenT = centerY + (rect.top - centerY) * scale + offsetY
+                        val screenR = centerX + (rect.right - centerX) * scale + offsetX
+                        val screenB = centerY + (rect.bottom - centerY) * scale + offsetY
+
+                        val visL = screenL.coerceIn(0f, containerWidthPx.toFloat())
+                        val visT = screenT.coerceIn(0f, containerHeightPx.toFloat())
+                        val visR = screenR.coerceIn(0f, containerWidthPx.toFloat())
+                        val visB = screenB.coerceIn(0f, containerHeightPx.toFloat())
+
+                        val visW = (visR - visL).roundToInt()
+                        val visH = (visB - visT).roundToInt()
+                        if (visW < 16 || visH < 16) continue
+
+                        val pageW = (screenR - screenL).coerceAtLeast(1f)
+                        val pageH = (screenB - screenT).coerceAtLeast(1f)
+                        val cropL = ((visL - screenL) / pageW).coerceIn(0f, 1f)
+                        val cropT = ((visT - screenT) / pageH).coerceIn(0f, 1f)
+                        val cropR = ((visR - screenL) / pageW).coerceIn(0f, 1f)
+                        val cropB = ((visB - screenT) / pageH).coerceIn(0f, 1f)
+
+                        val bmp = renderer.renderRegionTile(
+                            pageIndex = pageIdx,
+                            cropLeft = cropL,
+                            cropTop = cropT,
+                            cropRight = cropR,
+                            cropBottom = cropB,
+                            outWidthPx = visW,
+                            outHeightPx = visH,
+                        )
+                        if (bmp != null && !bmp.isRecycled) {
+                            newTiles.add(
+                                RenderedZoomTile(
+                                    pageIndex = pageIdx,
+                                    bitmap = bmp,
+                                    visLeft = visL.roundToInt(),
+                                    visTop = visT.roundToInt(),
+                                    visWidth = visW,
+                                    visHeight = visH,
+                                )
+                            )
+                        }
+                    }
+                    zoomTiles = newTiles
+                }
 
                 if (rendererError) {
                     Column(
@@ -434,8 +601,9 @@ fun ReaderScreen(
                     HorizontalPager(
                         state = pagerState,
                         userScrollEnabled = scale <= 1.02f,
+                        beyondViewportPageCount = 1,
                         contentPadding = PaddingValues(horizontal = 8.dp),
-                        pageSpacing = 10.dp,
+                        pageSpacing = 0.dp,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
@@ -445,20 +613,86 @@ fun ReaderScreen(
                                 translationY = offsetY
                             },
                     ) { pageIdx ->
+                        val pageOffset = ((pagerState.currentPage - pageIdx) + pagerState.currentPageOffsetFraction)
+                            .coerceIn(-1f, 1f)
+                        val isTurningTop = pageOffset >= 0f
+                        val absOffset = abs(pageOffset)
+                        val curveFactor = sin(absOffset.toDouble() * PI).toFloat()
+
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .zIndex(if (isTurningTop) 2f - absOffset else 1f - absOffset)
+                                .graphicsLayer {
+                                    // Pin pages onto one stacked book frame, then curl the top page around the left spine
+                                    translationX = size.width * pageOffset
+                                    cameraDistance = 18f * density.density
+                                    if (isTurningTop) {
+                                        transformOrigin = TransformOrigin(0f, 0.5f)
+                                        rotationY = -pageOffset * 106f
+                                        val fadeOut = if (pageOffset > 0.78f) {
+                                            1f - ((pageOffset - 0.78f) / 0.22f)
+                                        } else 1f
+                                        alpha = fadeOut.coerceIn(0f, 1f)
+                                        shadowElevation = (curveFactor * 18f).dp.toPx()
+                                    } else {
+                                        transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                        rotationY = 0f
+                                        val underScale = 0.985f + 0.015f * (1f - absOffset)
+                                        scaleX = underScale
+                                        scaleY = underScale
+                                        alpha = 1f
+                                        shadowElevation = 0f
+                                    }
+                                }
                                 .padding(top = 74.dp, bottom = 68.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            PdfPageItem(
-                                renderer = renderer,
-                                pageIndex = pageIdx,
-                                targetWidthPx = containerWidthPx.coerceAtMost(1400),
-                                colorFilter = pageColorFilter,
-                                inkColor = inkColor,
-                                pageBgColor = bgColor,
-                            )
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                PdfPageItem(
+                                    renderer = renderer,
+                                    pageIndex = pageIdx,
+                                    targetWidthPx = baseTargetWidthPx,
+                                    colorFilter = pageColorFilter,
+                                    inkColor = inkColor,
+                                    pageBgColor = bgColor,
+                                )
+
+                                // Curved paper shading + edge highlight on the turning top page
+                                if (isTurningTop && absOffset > 0.005f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    0f to Color.Black.copy(alpha = 0.14f * curveFactor),
+                                                    0.35f to Color.Transparent,
+                                                    0.72f to Color.White.copy(alpha = 0.20f * curveFactor),
+                                                    0.93f to Color.Black.copy(alpha = 0.12f * curveFactor),
+                                                    1f to Color.Black.copy(alpha = 0.30f * curveFactor),
+                                                )
+                                            ),
+                                    )
+                                }
+
+                                // Soft cast shadow falling onto the revealed page underneath
+                                if (!isTurningTop && absOffset > 0.005f) {
+                                    val shadowAlpha = (absOffset * 0.42f).coerceIn(0f, 0.42f)
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    0f to Color.Black.copy(alpha = shadowAlpha),
+                                                    0.45f to Color.Black.copy(alpha = shadowAlpha * 0.48f),
+                                                    1f to Color.Transparent,
+                                                )
+                                            ),
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
@@ -477,14 +711,43 @@ fun ReaderScreen(
                             },
                     ) {
                         items(count = pageCount, key = { pageIdx -> "${chapter.id}_$pageIdx" }) { pageIdx ->
+                            DisposableEffect(pageIdx) {
+                                onDispose { pageUnscaledRects.remove(pageIdx) }
+                            }
                             PdfPageItem(
                                 renderer = renderer,
                                 pageIndex = pageIdx,
-                                targetWidthPx = containerWidthPx.coerceAtMost(1400),
+                                targetWidthPx = baseTargetWidthPx,
                                 colorFilter = pageColorFilter,
                                 inkColor = inkColor,
                                 pageBgColor = bgColor,
+                                modifier = Modifier.onGloballyPositioned { coords ->
+                                    val pos = coords.positionInParent()
+                                    pageUnscaledRects[pageIdx] = Rect(
+                                        left = pos.x,
+                                        top = pos.y,
+                                        right = pos.x + coords.size.width.toFloat(),
+                                        bottom = pos.y + coords.size.height.toFloat(),
+                                    )
+                                },
                             )
+                        }
+                    }
+                }
+
+                // Crisp 1:1 physical-pixel vector tile overlay rendered ABOVE the zoomed transform
+                if (zoomTiles.isNotEmpty() && !isGesturing && scale > 1.15f) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        zoomTiles.forEach { tile ->
+                            if (!tile.bitmap.isRecycled) {
+                                drawImage(
+                                    image = tile.bitmap.asImageBitmap(),
+                                    dstOffset = IntOffset(tile.visLeft, tile.visTop),
+                                    dstSize = IntSize(tile.visWidth, tile.visHeight),
+                                    filterQuality = FilterQuality.High,
+                                    colorFilter = pageColorFilter,
+                                )
+                            }
                         }
                     }
                 }
@@ -533,6 +796,7 @@ fun ReaderScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable {
+                                zoomTiles = emptyList()
                                 scale = 1f
                                 offsetX = 0f
                                 offsetY = 0f
@@ -746,15 +1010,17 @@ fun ReaderScreen(
                 )
             }
 
-            // Reader Settings sheet (Theme / Scroll vs Swipe / Keep Screen On)
+            // Reader Settings sheet (Theme / Scroll vs Swipe / Keep Screen On / Page-turn Sound)
             if (showSettingsSheet) {
                 ReaderSettingsSheet(
                     readerMode = readerMode,
                     readingLayout = readingLayout,
                     keepScreenOn = state.keepScreenOn,
+                    pageTurnSoundEnabled = state.pageTurnSoundEnabled,
                     onSelectMode = viewModel::setReaderMode,
                     onSelectLayout = viewModel::setReadingLayout,
                     onToggleKeepScreenOn = viewModel::setKeepScreenOn,
+                    onTogglePageTurnSound = viewModel::setPageTurnSoundEnabled,
                     onDismiss = { showSettingsSheet = false },
                 )
             }
@@ -812,6 +1078,7 @@ private fun PdfPageItem(
     colorFilter: ColorFilter?,
     inkColor: Color,
     pageBgColor: Color,
+    modifier: Modifier = Modifier,
 ) {
     var bitmap by remember(renderer, pageIndex, targetWidthPx) {
         mutableStateOf<Bitmap?>(renderer.getCachedPage(pageIndex, targetWidthPx))
@@ -831,7 +1098,7 @@ private fun PdfPageItem(
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(6.dp),
         shadowElevation = 2.dp,
         color = Color.White,
@@ -843,6 +1110,7 @@ private fun PdfPageItem(
                 contentDescription = "পৃষ্ঠা ${(pageIndex + 1).toBengaliDigits()}",
                 contentScale = ContentScale.FillWidth,
                 colorFilter = colorFilter,
+                filterQuality = FilterQuality.High,
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {

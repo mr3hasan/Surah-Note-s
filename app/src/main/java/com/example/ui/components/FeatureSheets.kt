@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -969,9 +970,11 @@ fun ReaderSettingsSheet(
     readerMode: ReaderMode,
     readingLayout: ReadingLayout,
     keepScreenOn: Boolean,
+    pageTurnSoundEnabled: Boolean,
     onSelectMode: (ReaderMode) -> Unit,
     onSelectLayout: (ReadingLayout) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
+    onTogglePageTurnSound: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -1095,6 +1098,48 @@ fun ReaderSettingsSheet(
                         checked = keepScreenOn,
                         onCheckedChange = onToggleKeepScreenOn,
                         modifier = Modifier.testTag("keep_screen_on_switch"),
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.VolumeUp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Column {
+                            Text(
+                                text = "পৃষ্ঠা উল্টানোর শব্দ",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "সোয়াইপ মোডে কাগজের মতো শব্দ ও অ্যানিমেশন",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = pageTurnSoundEnabled,
+                        onCheckedChange = onTogglePageTurnSound,
+                        modifier = Modifier.testTag("page_turn_sound_switch"),
                     )
                 }
             }
